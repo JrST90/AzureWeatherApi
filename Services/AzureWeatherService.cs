@@ -43,7 +43,7 @@ namespace AzureWeatherApi.Services
                 ["duration"] = "5"
             };
 
-            using var doc = await FetchWeatherJsonAsync("weather/forecast/daily/json", lat, lon);
+            using var doc = await FetchWeatherJsonAsync("weather/forecast/daily/json", lat, lon, extraParams);
 
             if (!doc.RootElement.TryGetProperty("forecasts", out var forecasts) || forecasts.GetArrayLength() == 0)
                 return [];
