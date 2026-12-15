@@ -13,7 +13,7 @@ namespace AzureWeatherApi
             // Register HTTPClient so our API can call external web services.
             builder.Services.AddHttpClient<IWeatherService, AzureWeatherService>(client =>
             {
-                client.BaseAddress = new Uri("https://microsoft.com");
+                client.BaseAddress = new Uri("https://atlas.microsoft.com/");
                 client.Timeout = TimeSpan.FromSeconds(10);
             });
 

@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.Diagnostics;
+using System.Text.Json;
+using System.Transactions;
 using System.Web;
 using AzureWeatherApi.Models;
 
@@ -32,6 +34,40 @@ namespace AzureWeatherApi.Services
                 Humidity: current.GetProperty("relativeHumidity").GetInt32(),
                 WindSpeed: current.GetProperty("wind").GetProperty("speed").GetProperty("value").GetDouble()
             );
+        }
+
+        public async Task<List<DailyForecast>> GetFiveDayForecastAsync(double lat, double lon)
+        {
+            var extraParams = new Dictionary<string, string>
+            {
+                ["duation"] = "5"
+            };
+
+            using var doc = await FetchWeatherJsonAsync("weather/forecast/daily/json", lat, lon);
+
+            if (!doc.RootElement.TryGetProperty("forecasts", out var forecasts) || forecasts.GetArrayLength() == 0)
+                return [];
+
+            var results = new List<DailyForecast>();
+
+            foreach (var day in forecasts.EnumerateArray())
+            {
+                var dateString = day.GetProperty("date").GetString();
+                var date = DateOnly.FromDateTime(DateTimeOffset.Parse(dateString!).DateTime);
+
+                var dayDetails = day.GetProperty("day");
+                var tempDetails = day.GetProperty("temperature");
+
+                results.Add(new DailyForecast(
+                    Date: date,
+                    Condition: dayDetails.GetProperty("iconPhrase").GetString() ?? "Unknown",
+                    IconCode: dayDetails.GetProperty("iconCode").GetInt32(),
+                    HighTemp: tempDetails.GetProperty("maximum").GetProperty("value").GetDouble(),
+                    LowTemp: tempDetails.GetProperty("minimum").GetProperty("value").GetDouble(),
+                    PrecipitationProbability: dayDetails.GetProperty("precipitationProbability").GetInt32()
+                ));
+            }
+            return results;
         }
 
         private async Task<JsonDocument> FetchWeatherJsonAsync (
