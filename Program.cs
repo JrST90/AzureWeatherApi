@@ -1,4 +1,5 @@
 using AzureWeatherApi.Endpoints;
+using AzureWeatherApi.Services;
 
 namespace AzureWeatherApi
 {
@@ -10,7 +11,11 @@ namespace AzureWeatherApi
             var builder = WebApplication.CreateBuilder(args);
 
             // Register HTTPClient so our API can call external web services.
-            builder.Services.AddHttpClient();
+            builder.Services.AddHttpClient<IWeatherService, AzureWeatherService>(client =>
+            {
+                client.BaseAddress = new Uri("https://atlas.microsoft.com/");
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
 
             // Register Caching service to prevent Azure Maps API call exhuastion.
             builder.Services.AddOutputCache();
