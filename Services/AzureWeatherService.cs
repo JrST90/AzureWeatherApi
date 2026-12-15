@@ -40,7 +40,7 @@ namespace AzureWeatherApi.Services
         {
             var extraParams = new Dictionary<string, string>
             {
-                ["duation"] = "5"
+                ["duration"] = "5"
             };
 
             using var doc = await FetchWeatherJsonAsync("weather/forecast/daily/json", lat, lon);
