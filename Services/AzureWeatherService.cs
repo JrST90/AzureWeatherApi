@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Text.Json;
 using System.Transactions;
 using System.Web;
@@ -17,6 +18,7 @@ namespace AzureWeatherApi.Services
             _config = config;
         }
 
+        // Function to deserialize returned JSON results from Azure Weather Maps API into a record for current weather per city results.
         public async Task<WeatherResponse?> GetCurrentWeatherAsync (double lat, double lon)
         {
             using var doc = await FetchWeatherJsonAsync("weather/currentConditions/json", lat, lon);
@@ -36,6 +38,7 @@ namespace AzureWeatherApi.Services
             );
         }
 
+        // Function to deserialize returned JSON results from Azure Weather Maps API into a record for 5 day forecast results.
         public async Task<List<DailyForecast>> GetFiveDayForecastAsync(double lat, double lon)
         {
             var extraParams = new Dictionary<string, string>
@@ -70,12 +73,88 @@ namespace AzureWeatherApi.Services
             return results;
         }
 
-        private async Task<JsonDocument> FetchWeatherJsonAsync (
+        // Function to deserialize returned JSON results from Azure Weather Maps API into a record when searching by city.
+        public async Task<CitySearchResult?> SearchCityAsync (string query)
+        {
+            var extraParams = new Dictionary<string, string>
+            {
+                ["limit"] = "1"
+            };
+
+            using var doc = await FetchAzureMapsJsonAsync("search/address/json", query, apiVersion: "1.0", extraParams);
+
+            if (!doc.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
+                return null;
+
+            var first = results[0];
+
+            var position = first.GetProperty("position");
+
+            var address = first.GetProperty("address");
+
+            string city;
+
+            string? region = null;
+
+            string displayName;
+
+            // Extract city and region from FetchAzureMapsJsonAsync to pass as CitySearchResult record.
+            if (address.TryGetProperty("municipality", out var m) && !string.IsNullOrWhiteSpace(m.GetString()))
+            {
+                city = m.GetString()!;
+            }
+            else
+            {
+                city = query;
+            }
+
+            if (address.TryGetProperty("countrySubdivision", out var s) && !string.IsNullOrWhiteSpace(s.GetString()))
+            {
+                region = s.GetString();
+            }
+
+            else if (address.TryGetProperty("county", out var c) && !string.IsNullOrWhiteSpace(c.GetString()))
+            {
+                region = c.GetString();
+            }
+
+            if (!string.IsNullOrWhiteSpace(region))
+            {
+                displayName = $"{city}, {region}";
+            }
+            else
+            {
+                displayName = city;
+            }
+
+            return new CitySearchResult(
+                Name: displayName,
+                Lat: position.GetProperty("lat").GetDouble(),
+                Lon: position.GetProperty("lon").GetDouble()
+            );
+        }
+
+        // Generalized helper function to fetch JSON weather results from Azure Weather Maps API. Returns a JsonDocument with readable attributes.
+        private Task<JsonDocument> FetchWeatherJsonAsync (
             string relativePath,
             double lat,
             double lon,
             Dictionary<string, string>? additionalParams = null)
+        {
+            var weatherParams = new Dictionary<string, string>(additionalParams ?? [])
+            {
+                ["unit"] = "imperial"
+            };
 
+            return FetchAzureMapsJsonAsync(relativePath, $"{lat}, {lon}", apiVersion: "1.1", weatherParams);
+        }
+
+        // Function to build HTTP Request with required attributes for Azure Weather Maps API. Returns a JsonDocument with readable attributes.
+        private async Task<JsonDocument> FetchAzureMapsJsonAsync(
+            string relativePath,
+            string queryValue,
+            string apiVersion,
+            Dictionary<string, string>? additionalParams = null)
         {
             var apiKey = _config["AzureMaps:SubscriptionKey"]?.Trim();
 
@@ -85,11 +164,9 @@ namespace AzureWeatherApi.Services
             // Build the query string.
             var query = HttpUtility.ParseQueryString(string.Empty);
 
-            query["api-version"] = "1.1";
+            query["api-version"] = apiVersion;
 
-            query["query"] = $"{lat},{lon}";
-
-            query["unit"] = "imperial";
+            query["query"] = queryValue;
 
             query["subscription-key"] = apiKey;
 
@@ -101,6 +178,7 @@ namespace AzureWeatherApi.Services
                 }
             }
 
+            // Finalized request Uri.
             var requestUri = $"{relativePath}?{query}";
 
             // Send the request to Microsoft and wait for a reply.
@@ -112,6 +190,7 @@ namespace AzureWeatherApi.Services
             // Read the JSON text from Azure and pass it straight back to the browser.
             var weatherJson = await response.Content.ReadAsStringAsync();
 
+            // Return the JSON query results from Azure Weather Maps API.
             return JsonDocument.Parse(weatherJson);
         }
     }

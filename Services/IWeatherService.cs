@@ -7,5 +7,7 @@ namespace AzureWeatherApi.Services
         Task<WeatherResponse?> GetCurrentWeatherAsync (double lat, double lon);
 
         Task<List<DailyForecast>> GetFiveDayForecastAsync (double lat, double lon);
+
+        Task<CitySearchResult?> SearchCityAsync (string query);
     }
 }
