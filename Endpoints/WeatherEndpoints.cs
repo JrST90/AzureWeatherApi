@@ -21,6 +21,7 @@ namespace AzureWeatherApi.Endpoints
                 {
                     var cleanWeather = await weatherService.GetCurrentWeatherAsync(lat, lon);
 
+                    // Serialize back to JSON and pass to Web App.
                     return cleanWeather is not null ? Results.Ok(cleanWeather) : Results.NotFound("No weather data available for the specified coordinates.");
                 }
                 catch (InvalidOperationException)
@@ -42,6 +43,7 @@ namespace AzureWeatherApi.Endpoints
                 .Expire(TimeSpan.FromMinutes(15))
                 .SetVaryByQuery("lat", "lon"));
 
+            // Call Azure maps and return five day forecast weather JSON.
             group.MapGet("/forecast", async (double lat, double lon, IWeatherService weatherService) =>
             {
                 // Validate latitude and longitude before spending an API call.
@@ -53,6 +55,7 @@ namespace AzureWeatherApi.Endpoints
                 {
                     var forecast = await weatherService.GetFiveDayForecastAsync(lat, lon);
 
+                    // Serialize back to JSON and pass to Web App.
                     return forecast.Count > 0 ? Results.Ok(forecast) : Results.NotFound("No weather data available for the specified coordinates.");
                 }
                 catch (InvalidOperationException)
@@ -72,6 +75,37 @@ namespace AzureWeatherApi.Endpoints
             .CacheOutput(policy => policy
                 .Expire(TimeSpan.FromMinutes(30))
                 .SetVaryByQuery("lat", "lon"));
+
+            group.MapGet("/search", async (string? query, IWeatherService weatherService) =>
+            {
+                if (string.IsNullOrWhiteSpace(query))
+                    return Results.BadRequest("City search query is required.");
+
+                // Catch network timeout, DNS failures, and empty or malformed JSON.
+                try
+                {
+                    var city = await weatherService.SearchCityAsync(query.Trim());
+
+                    // Serialize back to JSON and pass to Web App.
+                    return city is not null ? Results.Ok(city) : Results.NotFound($"No location found matching '{query}'.");
+                }
+                catch (InvalidOperationException)
+                {
+                    return Results.Problem("Server configuration error.");
+                }
+                catch (HttpRequestException)
+                {
+                    return Results.Problem("Network error while contacting weather service.");
+                }
+                catch (JsonException)
+                {
+                    return Results.Problem("Received invalid data format from weather service.");
+                }
+            })
+            // Add 24 hour caching rule to endpoint.
+            .CacheOutput(policy => policy
+                .Expire(TimeSpan.FromHours(24))
+                .SetVaryByQuery("query"));
         }
     }
 }
